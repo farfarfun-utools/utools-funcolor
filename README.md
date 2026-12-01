@@ -1,7 +1,7 @@
 # 拾色生花 · FunColor
 
 <p align="center">
-  <img src="utools/logo.png" width="96" height="96" alt="FunColor" />
+  <img src="https://farfarfun.com/brand/png/icon/funcolor-256.png" width="96" height="96" alt="FunColor" />
 </p>
 
 面向设计师与前端工程师的**完全离线**色彩助手与配色工作室（uTools 插件）：支持屏幕吸管取色、图片取色与主色板提取、13 种全格式色值转换、OKLCH 感知均匀 11 级色阶、6 种经典配色和谐方案、CSS 渐变工坊、WCAG 2.1 / APCA 对比度校验与一键达标修复、4 种色盲模拟以及内置中国传统色 / Tailwind / 莫兰迪 / Material 3 色库。
