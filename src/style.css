@@ -41,10 +41,10 @@
   --text-primary: #f3f4f8;
   --text-secondary: #b4bcd0;
   --text-muted: #848ea6;
-  --accent: #ec4899;
-  --accent-hover: #f472b6;
+  --accent: #f975b5;
+  --accent-hover: #ff98c8;
   --accent-soft: rgba(236, 72, 153, 0.2);
-  --accent-text: #ffffff;
+  --accent-text: #301023;
   --ok-bg: rgba(16, 185, 129, 0.2);
   --ok-text: #6ee7b7;
   --warn-bg: rgba(245, 158, 11, 0.22);
