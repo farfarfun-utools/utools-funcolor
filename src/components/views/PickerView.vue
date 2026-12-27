@@ -7,12 +7,13 @@ import {
   hsvToRgb,
   nudgeHsv,
   parseColor,
+  colorHex,
   rgbaToHex,
   rgbToHsv,
   round,
   type RgbaColor,
 } from '../../lib/color'
-import { compositeOver, contrastRatio, relativeLuminance } from '../../lib/contrast'
+import { compositeOver, contrastRatio, displayRatio, relativeLuminance } from '../../lib/contrast'
 import { findNearestSwatch } from '../../lib/swatches'
 import type { Locale } from '../../lib/i18n'
 
@@ -33,7 +34,7 @@ const emit = defineEmits<{
 
 const svAreaRef = ref<HTMLDivElement | null>(null)
 const isDraggingSv = ref(false)
-const inputValue = ref(rgbaToHex(props.color))
+const inputValue = ref(colorHex(props.color))
 const inputError = ref(false)
 const formatGroup = ref<'all' | 'css' | 'model' | 'code'>('all')
 
@@ -50,17 +51,17 @@ watch(
         hsv.value = nextHsv
       }
     }
-    inputValue.value = next.a < 1 ? rgbaToHex(next, true) : rgbaToHex(next)
+    inputValue.value = colorHex(next)
     inputError.value = false
   },
   { deep: true },
 )
 
-const activeHex = computed(() => rgbaToHex(props.color))
+const activeHex = computed(() => colorHex(props.color))
 const isFav = computed(() => props.favorites.includes(activeHex.value))
 const huePureColor = computed(() => `hsl(${Math.round(hsv.value.h)}, 100%, 50%)`)
 const rgbaCss = computed(
-  () => `rgba(${props.color.r}, ${props.color.g}, ${props.color.b}, ${round(props.color.a, 2)})`,
+  () => `rgba(${props.color.r}, ${props.color.g}, ${props.color.b}, ${props.color.a})`,
 )
 
 // Composite against neutral checker backdrop when transparent to pick crisp contrasting text
@@ -71,8 +72,8 @@ const bgLuminance = computed(() => relativeLuminance(effectiveBg.value))
 const isLightSurface = computed(() => bgLuminance.value > 0.36)
 const isDeepDarkSurface = computed(() => !isLightSurface.value && bgLuminance.value < 0.06)
 const isLowAlphaSurface = computed(() => props.color.a < 0.45)
-const whiteRatio = computed(() => contrastRatio({ r: 255, g: 255, b: 255, a: 1 }, effectiveBg.value))
-const blackRatio = computed(() => contrastRatio({ r: 15, g: 23, b: 42, a: 1 }, effectiveBg.value))
+const whiteRatio = computed(() => contrastRatio(props.color, { r: 255, g: 255, b: 255, a: 1 }))
+const blackRatio = computed(() => contrastRatio(props.color, { r: 0, g: 0, b: 0, a: 1 }))
 const nearestSwatch = computed(() => findNearestSwatch(props.color))
 const svValueText = computed(() => `S ${Math.round(hsv.value.s)}%, V ${Math.round(hsv.value.v)}%`)
 
@@ -209,7 +210,7 @@ function selectQuickHex(hex: string) {
             <div
               class="alpha-fill"
               :style="{
-                background: `linear-gradient(90deg, transparent, ${activeHex})`,
+                background: `linear-gradient(90deg, transparent, ${rgbaToHex(color)})`,
               }"
             />
             <input
@@ -221,6 +222,7 @@ function selectQuickHex(hex: string) {
               class="range-alpha"
               :aria-label="locale === 'en' ? 'Opacity' : '透明度'"
               @input="onAlphaInput"
+              @change="emit('update:color', color, true)"
             />
           </div>
           <span class="slider-val mono">{{ Math.round(color.a * 100) }}%</span>
@@ -357,19 +359,19 @@ function selectQuickHex(hex: string) {
               type="button"
               class="hero-hex mono"
               :title="locale === 'en' ? 'Click to copy HEX' : '点击复制 HEX'"
-              @click="emit('copy', color.a < 1 ? rgbaToHex(color, true) : activeHex, 'HEX')"
+              @click="emit('copy', activeHex, 'HEX')"
             >
-              {{ color.a < 1 ? rgbaToHex(color, true) : activeHex }}
+              {{ activeHex }}
             </button>
             <div class="hero-badges">
               <span v-if="nearestSwatch" class="glass-pill">
                 ≈ {{ locale === 'en' ? nearestSwatch.nameEn : nearestSwatch.nameZh }}
               </span>
               <span class="glass-pill mono" :title="locale === 'en' ? 'Contrast vs White' : '相对白色对比度'">
-                {{ locale === 'en' ? 'W' : '白' }} {{ whiteRatio.toFixed(1) }}:1
+                {{ locale === 'en' ? 'W' : '白' }} {{ displayRatio(whiteRatio) }}:1
               </span>
-              <span class="glass-pill mono" :title="locale === 'en' ? 'Contrast vs Black' : '相对深色对比度'">
-                {{ locale === 'en' ? 'B' : '黑' }} {{ blackRatio.toFixed(1) }}:1
+              <span class="glass-pill mono" :title="locale === 'en' ? 'Contrast vs Black' : '相对黑色对比度'">
+                {{ locale === 'en' ? 'B' : '黑' }} {{ displayRatio(blackRatio) }}:1
               </span>
             </div>
           </div>
@@ -393,7 +395,7 @@ function selectQuickHex(hex: string) {
           </div>
         </div>
 
-        <!-- Translucent format list over the live color -->
+        <!-- 格式区保持固定的阅读底色 -->
         <div class="format-list">
           <button
             v-for="item in formats"
@@ -808,17 +810,19 @@ function selectQuickHex(hex: string) {
   flex-direction: column;
   gap: 5px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 6px;
+  border-radius: 9px;
+  background: var(--bg-panel);
   min-height: 0;
   flex: 1;
 }
 
 .format-list::-webkit-scrollbar-thumb {
-  background: var(--stage-scroll);
+  background: var(--border-strong);
 }
 
 .format-list::-webkit-scrollbar-thumb:hover {
-  background: var(--stage-scroll-hover);
+  background: var(--text-secondary);
 }
 
 .format-row {
@@ -828,51 +832,50 @@ function selectQuickHex(hex: string) {
   gap: 8px;
   padding: 6.5px 10px;
   border-radius: 7px;
-  border: 1px solid var(--stage-border);
-  background: var(--stage-glass);
-  backdrop-filter: blur(8px);
-  color: var(--stage-fg);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+  color: var(--text-primary);
   text-align: left;
   transition: background 0.14s, transform 0.12s;
 }
 
 .format-row:hover {
-  background: var(--stage-glass-hover);
+  background: var(--bg-hover);
 }
 
 .format-tag {
   font-size: 11px;
   font-weight: 700;
-  color: var(--stage-muted);
+  color: var(--text-secondary);
 }
 
 .format-val {
   font-size: 12px;
   font-weight: 500;
-  color: var(--stage-fg);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .format-copy {
   display: inline-flex;
   justify-content: flex-end;
-  color: var(--stage-muted);
+  color: var(--text-secondary);
 }
 
 .format-row:hover .format-copy {
-  color: var(--stage-fg);
+  color: var(--text-primary);
 }
 
 @media (max-width: 680px) {
   .picker-layout {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
   }
-  .picker-left,
-  .picker-right {
-    overflow: visible;
-  }
+  .picker-left, .picker-right { flex: none; }
+  .format-list { flex: none; overflow: visible; }
+  .format-row { grid-template-columns: 58px minmax(0, 1fr) 16px; gap: 5px; }
 }
 </style>

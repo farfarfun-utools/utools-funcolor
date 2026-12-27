@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import AppIcon from '../AppIcon.vue'
-import { rgbaToHex, type RgbaColor } from '../../lib/color'
+import { colorHex, type RgbaColor } from '../../lib/color'
 import { extractPaletteFromPixels, type ExtractedSwatch } from '../../lib/palette'
 import type { Locale } from '../../lib/i18n'
 
@@ -129,12 +129,12 @@ function readPixelAtEvent(e: MouseEvent): RgbaColor | null {
   if (!ctx) return null
   const px = ctx.getImageData(x, y, 1, 1).data
   hoverCoords.value = { x, y }
-  return { r: px[0], g: px[1], b: px[2], a: Math.round((px[3] / 255) * 100) / 100 }
+  return { r: px[0], g: px[1], b: px[2], a: px[3] / 255 }
 }
 
 function onCanvasMove(e: MouseEvent) {
   const c = readPixelAtEvent(e)
-  hoverHex.value = c ? rgbaToHex(c) : null
+  hoverHex.value = c ? colorHex(c) : null
 }
 
 function onCanvasLeave() {
@@ -146,7 +146,7 @@ function onCanvasClick(e: MouseEvent) {
   const c = readPixelAtEvent(e)
   if (!c) return
   emit('update:color', c, true)
-  emit('copy', rgbaToHex(c), 'HEX')
+  emit('copy', colorHex(c), 'HEX')
 }
 
 function onFileChange(e: Event) {

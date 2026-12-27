@@ -9,6 +9,8 @@ export type ColorBlindnessMode =
 
 export interface ContrastReport {
   ratio: number
+  effectiveForeground: string
+  effectiveBackground: string
   aaNormal: boolean
   aaLarge: boolean
   aaaNormal: boolean
@@ -43,21 +45,30 @@ export function compositeOver(fg: RgbaColor, bg: RgbaColor): RgbaColor {
   }
 }
 
+function effectivePair(fg: RgbaColor, bg: RgbaColor) {
+  const solidBg = bg.a < 1 ? compositeOver(bg, { r: 255, g: 255, b: 255, a: 1 }) : bg
+  return { solidBg, effFg: fg.a < 1 ? compositeOver(fg, solidBg) : fg }
+}
+
+export function displayRatio(ratio: number): string {
+  const text = ratio.toFixed(2)
+  return [3, 4.5, 7].some(limit => ratio < limit && Number(text) >= limit) ? '<' + text : text
+}
+
 export function contrastRatio(fg: RgbaColor, bg: RgbaColor): number {
-  const solidBg = { ...bg, a: 1 }
-  const effFg = fg.a < 1 ? compositeOver(fg, solidBg) : fg
+  const { solidBg, effFg } = effectivePair(fg, bg)
   const l1 = relativeLuminance(effFg)
   const l2 = relativeLuminance(solidBg)
   const lighter = Math.max(l1, l2)
   const darker = Math.min(l1, l2)
-  return round((lighter + 0.05) / (darker + 0.05), 2)
+  return (lighter + 0.05) / (darker + 0.05)
 }
 
 /**
  * Simplified APCA-W3 perceptual lightness contrast (Lc, range ~ -108..+106).
  */
-export function computeApcaLc(fg: RgbaColor, bg: RgbaColor): number {
-  const effFg = fg.a < 1 ? compositeOver(fg, bg) : fg
+export function computeApcaLc(fg: RgbaColor, background: RgbaColor): number {
+  const { solidBg: bg, effFg } = effectivePair(fg, background)
   const yTxt =
     0.2126729 * (effFg.r / 255) ** 2.4 +
     0.7151522 * (effFg.g / 255) ** 2.4 +
@@ -106,7 +117,8 @@ export function suggestAccessibleForeground(
 }
 
 export function evaluateContrast(fg: RgbaColor, bg: RgbaColor): ContrastReport {
-  const ratio = contrastRatio(fg, bg)
+  const { solidBg, effFg } = effectivePair(fg, bg)
+  const ratio = contrastRatio(effFg, solidBg)
   const aaNormal = ratio >= 4.5
   const aaLarge = ratio >= 3
   const aaaNormal = ratio >= 7
@@ -121,12 +133,14 @@ export function evaluateContrast(fg: RgbaColor, bg: RgbaColor): ContrastReport {
 
   return {
     ratio,
+    effectiveForeground: rgbaToHex(effFg),
+    effectiveBackground: rgbaToHex(solidBg),
     aaNormal,
     aaLarge,
     aaaNormal,
     aaaLarge,
     grade,
-    apcaLc: computeApcaLc(fg, bg),
+    apcaLc: computeApcaLc(effFg, solidBg),
     suggestedAa: suggestAccessibleForeground(fg, bg, 4.5),
     suggestedAaa: suggestAccessibleForeground(fg, bg, 7.0),
   }

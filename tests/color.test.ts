@@ -39,7 +39,7 @@ describe('color parsing and conversions', () => {
   it('parses HEX, RGB, RGBA, HSL, HSV, CMYK, OKLCH, and named colors', () => {
     expect(parseColor('#EC4899')).toEqual({ r: 236, g: 72, b: 153, a: 1 })
     expect(parseColor('#f0a')).toEqual({ r: 255, g: 0, b: 170, a: 1 })
-    expect(parseColor('#EC489980')).toEqual({ r: 236, g: 72, b: 153, a: 0.502 })
+    expect(parseColor('#EC489980')).toEqual({ r: 236, g: 72, b: 153, a: 128 / 255 })
     expect(parseColor('rgb(236, 72, 153)')).toEqual({ r: 236, g: 72, b: 153, a: 1 })
     expect(parseColor('rgba(236, 72, 153, 0.5)')).toEqual({ r: 236, g: 72, b: 153, a: 0.5 })
     expect(parseColor('hsl(330, 81%, 60%)')).toBeTruthy()

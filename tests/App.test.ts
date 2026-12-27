@@ -48,6 +48,28 @@ describe('FunColor App UI', () => {
     wrapper.unmount()
   })
 
+  it('keeps alpha across enter, blur, native RGB, swaps, history and reload', async () => {
+    const wrapper = mount(App)
+    await wrapper.get('[data-testid="nav-contrast"]').trigger('click')
+    const field = wrapper.get<HTMLInputElement>('.field-controls input[type="text"]')
+    await field.setValue('#00000080')
+    await field.trigger('keydown.enter')
+    await field.trigger('blur')
+    expect(field.element.value).toBe('#00000080')
+    expect(wrapper.get('.score-ratio').text()).toBe('4.00:1')
+    await wrapper.get('.native-color').setValue('#FF0000')
+    expect(field.element.value).toBe('#FF000080')
+    await wrapper.get('.swap-btn').trigger('click')
+    wrapper.unmount()
+    const reopened = mount(App)
+    await reopened.get('.swap-btn').trigger('click')
+    expect(reopened.get('.active-hex').text()).toBe('#FF000080')
+    await reopened.get('[data-testid="nav-picker"]').trigger('click')
+    expect(reopened.get<HTMLInputElement>('.color-text-input').element.value).toBe('#FF000080')
+    expect(reopened.find('[title="#FF000080"].color-dot').exists()).toBe(true)
+    reopened.unmount()
+  })
+
   it('cycles theme mode via sidebar button', async () => {
     const wrapper = mount(App)
     const themeBtn = wrapper.find('[data-testid="theme-btn"]')

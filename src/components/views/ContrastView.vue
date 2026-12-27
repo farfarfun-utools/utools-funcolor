@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import AppIcon from '../AppIcon.vue'
-import { parseColor, rgbaToHex, type RgbaColor } from '../../lib/color'
+import { colorHex, parseColor, rgbaToHex, type RgbaColor } from '../../lib/color'
 import {
   CVD_MODES,
+  contrastRatio,
+  displayRatio,
   evaluateContrast,
   simulateColorBlindness,
   type ColorBlindnessMode,
@@ -12,6 +14,7 @@ import type { Locale } from '../../lib/i18n'
 
 const props = defineProps<{
   foreground: RgbaColor
+  favorites: string[]
   backgroundHex: string
   locale: Locale
 }>()
@@ -22,13 +25,20 @@ const emit = defineEmits<{
   copy: [text: string, label?: string]
 }>()
 
-const fgInput = ref(rgbaToHex(props.foreground))
+const fgField = ref<HTMLInputElement>()
+const fgInput = ref(colorHex(props.foreground))
+const matrixOpen = ref(false)
+const threshold = ref(0)
+const favoriteColors = computed(() => props.favorites.map(hex => parseColor(hex)!))
+const matrix = computed(() => favoriteColors.value.map(fg =>
+  favoriteColors.value.map(bg => contrastRatio(fg, bg)),
+))
 const bgInput = ref(props.backgroundHex)
 
 watch(
   () => props.foreground,
   (next) => {
-    fgInput.value = rgbaToHex(next)
+    fgInput.value = colorHex(next)
   },
   { deep: true },
 )
@@ -46,24 +56,46 @@ const bgColor = computed<RgbaColor>(
 
 const report = computed(() => evaluateContrast(props.foreground, bgColor.value))
 
+const effectiveFg = computed(() => parseColor(report.value.effectiveForeground)!)
+const effectiveBg = computed(() => parseColor(report.value.effectiveBackground)!)
+
+function selectPair(row: number, col: number) {
+  emit('update:foreground', favoriteColors.value[row], true)
+  emit('update:backgroundHex', props.favorites[col])
+  fgField.value?.focus()
+  fgField.value?.scrollIntoView({ block: 'nearest' })
+}
+
 const gradePillClass = computed(() => {
   if (report.value.grade === 'AAA' || report.value.grade === 'AA') return 'pill-ok'
   if (report.value.grade === 'AA Large') return 'pill-warn'
   return 'pill-err'
 })
 
-function commitFg(raw: string) {
+function commitFg(raw: string, keepAlpha = false) {
   const parsed = parseColor(raw)
-  if (parsed) emit('update:foreground', parsed, true)
+  if (!parsed) {
+    fgInput.value = colorHex(props.foreground)
+    return
+  }
+  if (keepAlpha) parsed.a = props.foreground.a
+  fgInput.value = colorHex(parsed)
+  if (fgInput.value !== colorHex(props.foreground)) emit('update:foreground', parsed, true)
 }
 
-function commitBg(raw: string) {
+function commitBg(raw: string, keepAlpha = false) {
   const parsed = parseColor(raw)
-  if (parsed) emit('update:backgroundHex', rgbaToHex(parsed))
+  if (!parsed) {
+    bgInput.value = props.backgroundHex
+    return
+  }
+  if (keepAlpha) parsed.a = bgColor.value.a
+  bgInput.value = colorHex(parsed)
+  if (bgInput.value !== props.backgroundHex) emit('update:backgroundHex', bgInput.value)
 }
 
 function swapColors() {
-  const prevFgHex = rgbaToHex(props.foreground)
+  const prevFgHex = colorHex(props.foreground)
   const prevBg = bgColor.value
   emit('update:foreground', prevBg, true)
   emit('update:backgroundHex', prevFgHex)
@@ -92,10 +124,13 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
                 type="color"
                 :value="rgbaToHex(foreground)"
                 class="native-color"
-                @input="commitFg(($event.target as HTMLInputElement).value)"
+                :aria-label="locale === 'en' ? 'Foreground RGB' : '前景 RGB'"
+                @input="commitFg(($event.target as HTMLInputElement).value, true)"
               />
               <input
+                ref="fgField"
                 v-model="fgInput"
+                :aria-label="locale === 'en' ? 'Foreground' : '前景色'"
                 type="text"
                 class="input mono"
                 @keydown.enter="commitFg(fgInput)"
@@ -120,10 +155,12 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
                 type="color"
                 :value="rgbaToHex(bgColor)"
                 class="native-color"
-                @input="commitBg(($event.target as HTMLInputElement).value)"
+                :aria-label="locale === 'en' ? 'Background RGB' : '背景 RGB'"
+                @input="commitBg(($event.target as HTMLInputElement).value, true)"
               />
               <input
                 v-model="bgInput"
+                :aria-label="locale === 'en' ? 'Background' : '背景色'"
                 type="text"
                 class="input mono"
                 @keydown.enter="commitBg(bgInput)"
@@ -133,12 +170,16 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
           </div>
         </div>
 
-        <!-- Live preview sample -->
+        <div class="composite mono">
+          <span>{{ Math.round(foreground.a * 100) }}% → {{ report.effectiveForeground }}</span>
+          <span>{{ Math.round(bgColor.a * 100) }}% → {{ report.effectiveBackground }}</span>
+        </div>
+        <span class="field-label">{{ locale === 'en' ? 'Opacity → rendered color on a white canvas' : '不透明度 → 白色画布上的实际颜色' }}</span>
         <div
           class="typo-preview"
           :style="{
-            backgroundColor: rgbaToHex(bgColor),
-            color: rgbaToHex(foreground),
+            backgroundColor: report.effectiveBackground,
+            color: report.effectiveForeground,
           }"
         >
           <div class="typo-large">
@@ -158,13 +199,13 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
         <div class="score-hero">
           <div>
             <div class="score-label">WCAG 2.1</div>
-            <div class="score-ratio mono">{{ report.ratio.toFixed(2) }}:1</div>
+            <div class="score-ratio mono">{{ displayRatio(report.ratio) }}:1</div>
           </div>
           <span class="pill" :class="gradePillClass">{{ report.grade }}</span>
         </div>
 
         <div class="score-apca">
-          <span>APCA Lc</span>
+          <span>APCA Lc · {{ locale === 'en' ? 'Approx.' : '简化参考值' }}</span>
           <strong class="mono">{{ report.apcaLc }}</strong>
         </div>
 
@@ -198,7 +239,7 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
         <div v-if="report.suggestedAa || report.suggestedAaa" class="autofix-box">
           <div class="autofix-title">
             <AppIcon name="wand" :size="13" />
-            {{ locale === 'en' ? 'One-Click Accessible Fix' : '一键优化达标前景色' }}
+            {{ locale === 'en' ? 'Suggested opaque foreground' : '建议的不透明前景色' }}
           </div>
           <div class="autofix-btns">
             <button
@@ -224,6 +265,50 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
       </section>
     </div>
 
+    <details class="card pairs" @toggle="matrixOpen = ($event.target as HTMLDetailsElement).open">
+      <summary>{{ locale === 'en' ? 'Favorite color contrast matrix' : '收藏色对比矩阵' }} · {{ favorites.length }}</summary>
+      <template v-if="matrixOpen && favorites.length >= 2">
+        <div class="matrix-tools">
+          <span>{{ locale === 'en' ? 'Rows = text · columns = background' : '行是前景，列是背景。点比值载入这组配色' }}</span>
+          <select v-model.number="threshold" class="select" :aria-label="locale === 'en' ? 'Minimum ratio' : '对比度下限'">
+            <option :value="0">{{ locale === 'en' ? 'All' : '全部' }}</option>
+            <option :value="3">{{ locale === 'en' ? 'Large / UI' : '大字 / 边框' }} ≥ 3</option>
+            <option :value="4.5">{{ locale === 'en' ? 'Body' : '正文' }} AA ≥ 4.5</option>
+            <option :value="7">{{ locale === 'en' ? 'Body' : '正文' }} AAA ≥ 7</option>
+          </select>
+        </div>
+        <div class="matrix-scroll">
+          <table class="mono">
+            <thead>
+              <tr>
+                <th scope="col">WCAG</th>
+                <th v-for="hex in favorites" :key="hex" scope="col"><span class="mini-dot" :style="{ background: hex }" /> {{ hex }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, i) in matrix" :key="favorites[i]">
+                <th scope="row"><span class="mini-dot" :style="{ background: favorites[i] }" /> {{ favorites[i] }}</th>
+                <td v-for="(ratio, j) in row" :key="favorites[j]">
+                  <button
+                    v-if="i !== j && ratio >= threshold"
+                    type="button"
+                    class="btn btn-sm"
+                    :class="{ 'pill-ok': ratio >= 4.5 }"
+                    :title="favorites[i] + ' / ' + favorites[j]"
+                    @click="selectPair(i, j)"
+                  >
+                    {{ displayRatio(ratio) }}
+                  </button>
+                  <span v-else>—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+      <p v-else>{{ locale === 'en' ? 'Save at least two colors first.' : '先收藏至少两个颜色。' }}</p>
+    </details>
+
     <!-- Bottom: Color Vision Deficiency Simulator -->
     <section class="card cvd-card">
       <div class="cvd-head">
@@ -241,12 +326,12 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
           <div
             class="cvd-sample"
             :style="{
-              backgroundColor: simHex(bgColor, mode.id),
-              color: simHex(foreground, mode.id),
+              backgroundColor: simHex(effectiveBg, mode.id),
+              color: simHex(effectiveFg, mode.id),
             }"
           >
             <span class="cvd-aa">Aa</span>
-            <span class="cvd-badge mono">{{ simHex(foreground, mode.id) }}</span>
+            <span class="cvd-badge mono">{{ simHex(effectiveFg, mode.id) }}</span>
           </div>
           <div class="cvd-meta">
             <span class="cvd-name">{{ locale === 'en' ? mode.nameEn : mode.nameZh }}</span>
@@ -268,6 +353,26 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
   overflow-y: auto;
 }
 
+.pairs { padding: 10px 14px; flex: none; }
+.pairs summary { font-weight: 600; cursor: pointer; }
+.composite, .matrix-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.matrix-tools { margin: 10px 0; }
+.matrix-tools select { width: auto; }
+.matrix-scroll { overflow: auto; max-height: 244px; }
+.matrix-scroll table { font-size: 11px; white-space: nowrap; width: 100%; text-align: center; }
+.matrix-scroll th { position: sticky; background: var(--bg-panel); padding: 5px; }
+.matrix-scroll thead th { top: 0; z-index: 1; }
+.matrix-scroll th:first-child { left: 0; }
+.matrix-scroll thead th:first-child { z-index: 2; }
+.matrix-scroll .btn { font-variant-numeric: tabular-nums; min-width: 60px; }
 .contrast-top {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -311,6 +416,7 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
 .field-controls .input {
   width: 100%;
   min-width: 0;
+  padding-inline: 5px;
   font-size: 12px;
 }
 
@@ -342,15 +448,14 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
 }
 
 .typo-large {
-  font-size: 16px;
+  font-size: 18pt;
   font-weight: 700;
   line-height: 1.3;
 }
 
 .typo-body {
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.5;
-  opacity: 0.94;
 }
 
 .score-hero {
@@ -496,6 +601,10 @@ function simHex(c: RgbaColor, mode: ColorBlindnessMode): string {
   color: var(--text-muted);
 }
 
+@media (max-width: 760px) {
+  .field-controls { flex-direction: column; }
+  .native-color { width: 100%; height: 22px; }
+}
 @media (max-width: 680px) {
   .contrast-top {
     grid-template-columns: 1fr;

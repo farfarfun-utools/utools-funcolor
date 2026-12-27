@@ -91,6 +91,15 @@ export function rgbaToHex(c: RgbaColor, includeAlpha = false): string {
   return `${base}${toHexByte(c.a * 255)}`
 }
 
+// 按 HEX8 的字节精度保存，输入、回读和合成使用同一个透明度。
+export function withByteAlpha(c: RgbaColor): RgbaColor {
+  return { ...c, a: Math.round(clamp(c.a, 0, 1) * 255) / 255 }
+}
+
+export function colorHex(c: RgbaColor): string {
+  return rgbaToHex(c, Math.round(c.a * 255) < 255)
+}
+
 export function rgbToHsl(c: RgbaColor): HslColor {
   const r = clamp(c.r, 0, 255) / 255
   const g = clamp(c.g, 0, 255) / 255
@@ -298,13 +307,13 @@ export function parseColor(input: string): RgbaColor | null {
       const g = Number.parseInt(h[1] + h[1], 16)
       const b = Number.parseInt(h[2] + h[2], 16)
       const a = h.length === 4 ? Number.parseInt(h[3] + h[3], 16) / 255 : 1
-      return { r, g, b, a: round(a, 3) }
+      return { r, g, b, a }
     }
     const r = Number.parseInt(h.slice(0, 2), 16)
     const g = Number.parseInt(h.slice(2, 4), 16)
     const b = Number.parseInt(h.slice(4, 6), 16)
     const a = h.length === 8 ? Number.parseInt(h.slice(6, 8), 16) / 255 : 1
-    return { r, g, b, a: round(a, 3) }
+    return { r, g, b, a }
   }
 
   // RGB / RGBA
@@ -388,7 +397,7 @@ export function formatAllColorFormats(c: RgbaColor): ColorFormatItem[] {
   const hsv = rgbToHsv(c)
   const cmyk = rgbToCmyk(c)
   const ok = rgbToOklch(c)
-  const aStr = round(c.a, 2)
+  const aStr = round(c.a, 3)
 
   const rF = round(c.r / 255, 3)
   const gF = round(c.g / 255, 3)
@@ -425,8 +434,8 @@ export function formatAllColorFormats(c: RgbaColor): ColorFormatItem[] {
       group: 'model',
       value: `cmyk(${cmyk.c}%, ${cmyk.m}%, ${cmyk.y}%, ${cmyk.k}%)`,
     },
-    { id: 'cssvar', label: 'CSS Var', group: 'code', value: `--color-brand: ${hex};` },
-    { id: 'tailwind', label: 'Tailwind', group: 'code', value: `bg-[${hex}]` },
+    { id: 'cssvar', label: 'CSS Var', group: 'code', value: `--color-brand: ${colorHex(c)};` },
+    { id: 'tailwind', label: 'Tailwind', group: 'code', value: `bg-[${colorHex(c)}]` },
     {
       id: 'swiftui',
       label: 'SwiftUI',
