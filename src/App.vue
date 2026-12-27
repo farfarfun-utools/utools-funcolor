@@ -381,11 +381,11 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="topbar-actions">
-          <button type="button" class="btn btn-sm btn-primary" @click="handleScreenPick">
+          <button type="button" class="btn btn-sm btn-primary" :title="t(state.settings.locale, 'action.pickScreen')" @click="handleScreenPick">
             <AppIcon name="pipette" :size="13" />
             <span class="hide-narrow">{{ t(state.settings.locale, 'action.pickScreen') }}</span>
           </button>
-          <button type="button" class="btn btn-sm" @click="handleRandomColor">
+          <button type="button" class="btn btn-sm" :title="t(state.settings.locale, 'action.random')" @click="handleRandomColor">
             <AppIcon name="sparkles" :size="13" />
             <span class="hide-narrow">{{ t(state.settings.locale, 'action.random') }}</span>
           </button>

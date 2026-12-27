@@ -13,7 +13,7 @@ import {
   round,
   type RgbaColor,
 } from '../../lib/color'
-import { compositeOver, contrastRatio, displayRatio, relativeLuminance } from '../../lib/contrast'
+import { contrastRatio, displayRatio } from '../../lib/contrast'
 import { findNearestSwatch } from '../../lib/swatches'
 import type { Locale } from '../../lib/i18n'
 
@@ -64,14 +64,6 @@ const rgbaCss = computed(
   () => `rgba(${props.color.r}, ${props.color.g}, ${props.color.b}, ${props.color.a})`,
 )
 
-// Composite against neutral checker backdrop when transparent to pick crisp contrasting text
-const effectiveBg = computed(() =>
-  props.color.a < 1 ? compositeOver(props.color, { r: 240, g: 242, b: 246, a: 1 }) : props.color,
-)
-const bgLuminance = computed(() => relativeLuminance(effectiveBg.value))
-const isLightSurface = computed(() => bgLuminance.value > 0.36)
-const isDeepDarkSurface = computed(() => !isLightSurface.value && bgLuminance.value < 0.06)
-const isLowAlphaSurface = computed(() => props.color.a < 0.45)
 const whiteRatio = computed(() => contrastRatio(props.color, { r: 255, g: 255, b: 255, a: 1 }))
 const blackRatio = computed(() => contrastRatio(props.color, { r: 0, g: 0, b: 0, a: 1 }))
 const nearestSwatch = computed(() => findNearestSwatch(props.color))
@@ -345,10 +337,7 @@ function selectQuickHex(hex: string) {
     <!-- Right column: Full-bleed Live Color Immersion + All-Format Converter -->
     <section
       class="picker-right checker-bg"
-      :class="[
-        isLightSurface ? 'surface-light' : 'surface-dark',
-        { 'surface-deep-dark': isDeepDarkSurface, 'surface-translucent': isLowAlphaSurface },
-      ]"
+      :class="{ 'surface-light': blackRatio > whiteRatio, 'surface-translucent': color.a < 1 }"
       data-testid="live-color-stage"
     >
       <div class="live-stage-fill" :style="{ backgroundColor: rgbaCss }">
@@ -376,7 +365,7 @@ function selectQuickHex(hex: string) {
             </div>
           </div>
 
-          <div class="glass-seg">
+          <div class="seg-group">
             <button
               v-for="tab in [
                 { id: 'all', zh: '全部', en: 'All' },
@@ -386,7 +375,8 @@ function selectQuickHex(hex: string) {
               ]"
               :key="tab.id"
               type="button"
-              class="glass-seg-btn"
+              class="seg-btn"
+              :aria-pressed="formatGroup === tab.id"
               :class="{ active: formatGroup === tab.id }"
               @click="formatGroup = tab.id as typeof formatGroup"
             >
@@ -665,52 +655,21 @@ function selectQuickHex(hex: string) {
   overflow: hidden;
   min-height: 0;
   display: flex;
-}
-
-.picker-right.surface-dark {
-  --stage-fg: #ffffff;
-  --stage-muted: rgba(255, 255, 255, 0.82);
-  --stage-glass: rgba(15, 23, 42, 0.22);
-  --stage-glass-hover: rgba(15, 23, 42, 0.36);
+  --stage-fg: #fff;
+  --stage-glass: rgba(0, 0, 0, 0.2);
   --stage-border: rgba(255, 255, 255, 0.22);
-  --stage-seg-active: rgba(255, 255, 255, 0.24);
-  --stage-scroll: rgba(255, 255, 255, 0.34);
-  --stage-scroll-hover: rgba(255, 255, 255, 0.56);
-}
-
-.picker-right.surface-dark.surface-deep-dark {
-  --stage-glass: rgba(255, 255, 255, 0.1);
-  --stage-glass-hover: rgba(255, 255, 255, 0.18);
-  --stage-border: rgba(255, 255, 255, 0.2);
-  --stage-seg-active: rgba(255, 255, 255, 0.22);
 }
 
 .picker-right.surface-light {
-  --stage-fg: #0f172a;
-  --stage-muted: rgba(15, 23, 42, 0.72);
-  --stage-glass: rgba(15, 23, 42, 0.065);
-  --stage-glass-hover: rgba(15, 23, 42, 0.12);
-  --stage-border: rgba(15, 23, 42, 0.15);
-  --stage-seg-active: rgba(255, 255, 255, 0.88);
-  --stage-scroll: rgba(15, 23, 42, 0.26);
-  --stage-scroll-hover: rgba(15, 23, 42, 0.45);
+  --stage-fg: #000;
+  --stage-glass: rgba(255, 255, 255, 0.26);
+  --stage-border: rgba(0, 0, 0, 0.15);
 }
 
 .picker-right.surface-translucent {
-  --stage-glass: rgba(255, 255, 255, 0.78);
-  --stage-glass-hover: rgba(255, 255, 255, 0.92);
-  --stage-border: rgba(15, 23, 42, 0.16);
-}
-
-:global(:root[data-theme='dark']) .picker-right.surface-translucent {
-  --stage-fg: #f8fafc;
-  --stage-muted: rgba(248, 250, 252, 0.8);
-  --stage-glass: rgba(15, 23, 42, 0.74);
-  --stage-glass-hover: rgba(15, 23, 42, 0.88);
-  --stage-border: rgba(255, 255, 255, 0.2);
-  --stage-seg-active: rgba(255, 255, 255, 0.22);
-  --stage-scroll: rgba(255, 255, 255, 0.34);
-  --stage-scroll-hover: rgba(255, 255, 255, 0.56);
+  --stage-fg: var(--text-primary);
+  --stage-glass: var(--bg-panel);
+  --stage-border: var(--border);
 }
 
 .live-stage-fill {
@@ -751,6 +710,7 @@ function selectQuickHex(hex: string) {
   transition: background 0.14s;
 }
 
+.surface-translucent .hero-hex,
 .hero-hex:hover {
   background: var(--stage-glass);
 }
@@ -773,36 +733,6 @@ function selectQuickHex(hex: string) {
   font-size: 10.5px;
   font-weight: 600;
   backdrop-filter: blur(6px);
-}
-
-.glass-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--stage-glass);
-  border: 1px solid var(--stage-border);
-  gap: 2px;
-  backdrop-filter: blur(6px);
-}
-
-.glass-seg-btn {
-  height: 23px;
-  padding: 0 8px;
-  border-radius: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--stage-muted);
-  transition: background 0.14s, color 0.14s;
-}
-
-.glass-seg-btn.active {
-  background: var(--stage-seg-active);
-  color: var(--stage-fg);
-}
-
-.glass-seg-btn:hover:not(.active) {
-  color: var(--stage-fg);
 }
 
 .format-list {
