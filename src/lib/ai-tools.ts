@@ -1,4 +1,4 @@
-import { formatAllColorFormats, parseColor, rgbaToHex } from './color'
+import { colorHex, formatAllColorFormats, parseColor, rgbaToHex, withByteAlpha } from './color'
 import { evaluateContrast } from './contrast'
 import { generateColorScale, generateHarmonies, type HarmonyKind } from './palette'
 
@@ -30,7 +30,7 @@ export function convertColorTool(params: unknown) {
   }
   return {
     ok: true as const,
-    hex: rgbaToHex(parsed),
+    hex: colorHex(parsed),
     rgba: parsed,
     formats,
   }
@@ -49,11 +49,12 @@ export function checkContrastTool(params: unknown) {
   if (!fg) return { ok: false as const, error: `Invalid foreground color: "${rec.foreground}"` }
   if (!bg) return { ok: false as const, error: `Invalid background color: "${rec.background}"` }
 
-  const report = evaluateContrast(fg, bg)
+  const report = evaluateContrast(withByteAlpha(fg), withByteAlpha(bg))
   return {
     ok: true as const,
-    foreground: rgbaToHex(fg),
-    background: rgbaToHex(bg),
+    foreground: colorHex(fg),
+    background: colorHex(bg),
+    canvas: '#FFFFFF',
     ...report,
   }
 }

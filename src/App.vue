@@ -11,7 +11,8 @@ import { registerFunColorAiTools } from './lib/ai-tools'
 import {
   parseColor,
   randomPleasantColor,
-  rgbaToHex,
+  colorHex,
+  withByteAlpha,
   rgbToHsl,
   type RgbaColor,
 } from './lib/color'
@@ -46,7 +47,7 @@ const navItems: Array<{ id: ViewId; icon: IconName; labelKey: Parameters<typeof 
   { id: 'library', icon: 'bookmark', labelKey: 'nav.library' },
 ]
 
-const activeHex = computed(() => rgbaToHex(activeColor.value))
+const activeHex = computed(() => colorHex(activeColor.value))
 const activeHsl = computed(() => rgbToHsl(activeColor.value))
 const isFavorite = computed(() => state.favorites.includes(activeHex.value))
 
@@ -75,7 +76,7 @@ function applyTheme(mode: ThemeMode) {
 }
 
 function persist() {
-  state.activeHex = activeColor.value.a < 1 ? rgbaToHex(activeColor.value, true) : activeHex.value
+  state.activeHex = activeHex.value
   saveStudioState({
     version: state.version,
     activeView: state.activeView,
@@ -104,9 +105,9 @@ watch(
 watch(() => [state.activeView, state.contrastBg, state.settings.locale], persist)
 
 function setColor(color: RgbaColor, commitHistory = false) {
-  activeColor.value = { ...color }
+  activeColor.value = withByteAlpha(color)
   if (commitHistory) {
-    state.history = pushColorHistory(state.history, rgbaToHex(color))
+    state.history = pushColorHistory(state.history, colorHex(color))
   }
   persist()
 }
@@ -114,10 +115,10 @@ function setColor(color: RgbaColor, commitHistory = false) {
 async function copyText(text: string, label?: string) {
   try {
     if (window.utools?.copyText) {
-      window.utools.copyText(text)
+      if (window.utools.copyText(text) === false) throw new Error()
     } else if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
-    }
+    } else throw new Error()
     const prefix = state.settings.locale === 'en' ? 'Copied' : '已复制'
     showToast(label ? `${prefix} ${label}: ${text.slice(0, 36)}` : `${prefix} ${text.slice(0, 36)}`)
   } catch {
@@ -146,7 +147,7 @@ async function handleScreenPick() {
     const parsed = parseColor(pickedHex)
     if (!parsed) return
     setColor(parsed, true)
-    await copyText(rgbaToHex(parsed), 'HEX')
+    await copyText(colorHex(parsed), 'HEX')
   } catch {
     // user cancelled
   }
@@ -164,6 +165,10 @@ function toggleFavorite(hex: string) {
     state.favorites.splice(idx, 1)
     showToast(state.settings.locale === 'en' ? `Removed ${clean}` : `已取消收藏 ${clean}`)
   } else {
+    if (state.favorites.length >= 60) {
+      showToast(state.settings.locale === 'en' ? '60 favorites saved. Remove one to make room.' : '已收藏 60 个颜色，请先移除不需要的颜色')
+      return
+    }
     state.favorites.unshift(clean)
     showToast(state.settings.locale === 'en' ? `Saved ${clean}` : `已收藏 ${clean}`)
   }
@@ -238,8 +243,8 @@ function handlePaste(e: ClipboardEvent) {
     setColor(parsed, true)
     showToast(
       state.settings.locale === 'en'
-        ? `Parsed ${rgbaToHex(parsed)}`
-        : `已解析色值 ${rgbaToHex(parsed)}`,
+        ? `Parsed ${colorHex(parsed)}`
+        : `已解析色值 ${colorHex(parsed)}`,
     )
   }
 }
@@ -371,7 +376,7 @@ onBeforeUnmount(() => {
             {{ activeHex }}
           </button>
           <span class="active-meta mono">
-            rgb({{ activeColor.r }}, {{ activeColor.g }}, {{ activeColor.b }}) · hsl({{ Math.round(activeHsl.h) }}°, {{ Math.round(activeHsl.s) }}%, {{ Math.round(activeHsl.l) }}%)
+            <template v-if="activeColor.a < 1">α {{ Math.round(activeColor.a * 100) }}% · </template>rgb({{ activeColor.r }}, {{ activeColor.g }}, {{ activeColor.b }}) · hsl({{ Math.round(activeHsl.h) }}°, {{ Math.round(activeHsl.s) }}%, {{ Math.round(activeHsl.l) }}%)
           </span>
         </div>
 
@@ -456,6 +461,7 @@ onBeforeUnmount(() => {
           v-else-if="state.activeView === 'contrast'"
           :foreground="activeColor"
           :background-hex="state.contrastBg"
+          :favorites="state.favorites"
           :locale="state.settings.locale"
           @update:foreground="setColor"
           @update:background-hex="(h) => (state.contrastBg = h)"

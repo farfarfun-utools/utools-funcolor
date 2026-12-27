@@ -107,7 +107,7 @@ export function loadStudioState(): StudioState {
         : fallback.activeHex
 
     const contrastBg =
-      typeof parsed.contrastBg === 'string' && /^#[0-9A-Fa-f]{6}$/.test(parsed.contrastBg)
+      typeof parsed.contrastBg === 'string' && /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(parsed.contrastBg)
         ? parsed.contrastBg.toUpperCase()
         : fallback.contrastBg
 

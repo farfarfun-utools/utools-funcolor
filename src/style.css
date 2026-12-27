@@ -9,15 +9,15 @@
   --border-strong: #d1d6e2;
   --text-primary: #111827;
   --text-secondary: #4b5563;
-  --text-muted: #6b7280;
-  --accent: #db2777;
+  --text-muted: #565f70;
+  --accent: #a41756;
   --accent-hover: #be185d;
   --accent-soft: rgba(219, 39, 119, 0.12);
   --accent-text: #ffffff;
   --ok-bg: rgba(16, 185, 129, 0.14);
   --ok-text: #047857;
   --warn-bg: rgba(245, 158, 11, 0.16);
-  --warn-text: #b45309;
+  --warn-text: #8b4207;
   --err-bg: rgba(239, 68, 68, 0.14);
   --err-text: #b91c1c;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);

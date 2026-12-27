@@ -59,3 +59,19 @@ describe('FunColor AI / MCP tools', () => {
     expect(registeredNames).toEqual(Object.keys(manifest.tools).sort())
   })
 })
+
+it('uses unrounded WCAG thresholds and composites translucent layers on white', () => {
+  const near = checkContrastTool({ foreground: '#647A86', background: '#FFFFFF' })
+  expect(near.ok).toBe(true)
+  if (near.ok) {
+    expect(near.ratio).toBeCloseTo(4.49686, 4)
+    expect(near.aaNormal).toBe(false)
+    expect(near.aaaLarge).toBe(false)
+    const fixed = checkContrastTool({ foreground: near.suggestedAa, background: '#FFFFFF' })
+    expect(fixed.ok && fixed.aaNormal).toBe(true)
+  }
+  const half = checkContrastTool({ foreground: '#00000080', background: '#FFFFFF' })
+  expect(half).toMatchObject({ foreground: '#00000080', effectiveForeground: '#7F7F7F', aaNormal: false })
+  const clear = checkContrastTool({ foreground: '#FF000000', background: '#00000080' })
+  expect(clear).toMatchObject({ ratio: 1, effectiveForeground: '#7F7F7F', effectiveBackground: '#7F7F7F' })
+})
